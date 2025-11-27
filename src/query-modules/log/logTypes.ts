@@ -8,6 +8,7 @@ export interface LogDataSourceQuery extends BMCDataSourceQuery {
 }
 
 export type LogQuery = {
+  indexSource?: string;
   alias?: string;
   query?: string;
   bucketAggs?: BucketAggregation[];
@@ -31,6 +32,7 @@ export interface LogAggregation {
 }
 
 export interface TermsQuery {
+  index?: string;
   query?: string;
   size?: number;
   field?: string;
@@ -39,3 +41,8 @@ export interface TermsQuery {
 }
 
 export type Interval = 'Hourly' | 'Daily' | 'Weekly' | 'Monthly' | 'Yearly';
+
+export enum Index {
+  LOG = 'log',
+  LOGMETRICS = 'logmetrics',
+}

@@ -16,6 +16,7 @@ export type EventQuery = {
 };
 
 export interface ElasticsearchQuery extends DataQuery {
+  indexSource?: string;
   alias?: string;
   query?: string;
   bucketAggs?: BucketAggregation[];

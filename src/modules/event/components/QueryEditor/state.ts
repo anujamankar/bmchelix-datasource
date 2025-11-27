@@ -11,6 +11,8 @@ export const changeQuery = createAction<ElasticsearchQuery['query']>('change_que
 
 export const changeAliasPattern = createAction<ElasticsearchQuery['alias']>('change_alias_pattern');
 
+export const changeIndexSourceType = createAction<ElasticsearchQuery['indexSource']>('indexSource');
+
 export const queryReducer = (prevQuery: ElasticsearchQuery['query'], action: Action) => {
   if (changeQuery.match(action)) {
     return action.payload;
@@ -33,4 +35,11 @@ export const aliasPatternReducer = (prevAliasPattern: ElasticsearchQuery['alias'
   }
 
   return prevAliasPattern;
+};
+
+export const indexSourceTypeReducer = (prevVal: ElasticsearchQuery['indexSource'], action: Action) => {
+  if (changeIndexSourceType.match(action)) {
+    return action.payload;
+  }
+  return prevVal;
 };

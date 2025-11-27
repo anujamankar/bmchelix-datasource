@@ -61,10 +61,10 @@ export const useFields = (type: AggregationType | string[]) => {
   const filter = Array.isArray(type) ? type : getFilter(type);
   let rawFields: MetricFindValue[];
 
-  return async (q?: string) => {
+  return async (q?: string, indexSource?: string) => {
     // _mapping doesn't support filtering, we avoid sending a request everytime q changes
     if (!rawFields) {
-      rawFields = await datasource.getFields(filter).toPromise();
+      rawFields = await datasource.getFields(filter, undefined, indexSource).toPromise();
     }
 
     return rawFields.filter(({ text }) => q === undefined || text.includes(q)).map(toSelectableValue);

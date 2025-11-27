@@ -8,20 +8,30 @@ import { ElasticsearchQuery } from '../../../../query-modules/event/eventTypes';
 
 import { createReducer as createBucketAggsReducer } from './BucketAggregationsEditor/state/reducer';
 import { reducer as metricsReducer } from './MetricAggregationsEditor/state/reducer';
-import { aliasPatternReducer, queryReducer, initQuery } from './state';
+import { aliasPatternReducer, queryReducer, initQuery, changeIndexSourceType, indexSourceTypeReducer } from './state';
+import { INDEX_SOURCES } from '../types';
+import * as Constants from '../../../../Constants';
 
 const DatasourceContext = createContext<EventDatasource | undefined>(undefined);
 const QueryContext = createContext<ElasticsearchQuery | undefined>(undefined);
 const RangeContext = createContext<TimeRange | undefined>(undefined);
 
 interface Props {
+  queryType?: string;
   query: ElasticsearchQuery;
   onChange: (query: ElasticsearchQuery) => void;
   datasource: EventDatasource;
   range: TimeRange;
 }
 
-export const ElasticsearchProvider = ({ children, onChange, query, datasource, range }: PropsWithChildren<Props>) => {
+export const ElasticsearchProvider = ({
+  children,
+  onChange,
+  query,
+  datasource,
+  range,
+  queryType,
+}: PropsWithChildren<Props>) => {
   const onStateChange = useCallback(
     (query: ElasticsearchQuery) => {
       onChange(query);
@@ -29,11 +39,14 @@ export const ElasticsearchProvider = ({ children, onChange, query, datasource, r
     [onChange]
   );
 
-  const reducer = combineReducers<Pick<ElasticsearchQuery, 'query' | 'alias' | 'metrics' | 'bucketAggs'>>({
+  const reducer = combineReducers<
+    Pick<ElasticsearchQuery, 'query' | 'alias' | 'metrics' | 'bucketAggs' | 'indexSource'>
+  >({
     query: queryReducer,
     alias: aliasPatternReducer,
     metrics: metricsReducer,
     bucketAggs: createBucketAggsReducer(datasource.timeField),
+    indexSource: indexSourceTypeReducer,
   });
 
   const dispatch = useStatelessReducer(
@@ -42,6 +55,10 @@ export const ElasticsearchProvider = ({ children, onChange, query, datasource, r
     query,
     reducer
   );
+
+  if (queryType === Constants.SOURCE_TYPE_LOG && !query.indexSource) {
+    dispatch(changeIndexSourceType(INDEX_SOURCES[0].value));
+  }
 
   // This initializes the query by dispatching an init action to each reducer.
   // useStatelessReducer will then call `onChange` with the newly generated query
