@@ -2,7 +2,7 @@ import defaults from 'lodash/defaults';
 import React, { PureComponent } from 'react';
 import { InlineFieldRow, Select } from '@grafana/ui';
 import { QueryEditorProps } from '@grafana/data';
-import { BMCDataSource } from './datasource';
+import { BMCDataSource } from './DataSource';
 import { defaultQuery, BMCDataSourceOptions, BMCDataSourceQuery, queryTypeOptions } from './types';
 import * as Constants from './Constants';
 import { InlineFieldWrapper } from './modules/common/InlineFieldWrapper';
@@ -74,6 +74,7 @@ export class QueryEditor extends PureComponent<Props> {
           <ElasticQueryEditor
             query={query.sourceQuery}
             key={sourceType}
+            queryType={sourceType}
             onQueryUpdate={this.onQueryUpdate}
             range={this.props.range}
             datasource={this.props.datasource.getQueryHandlerInstance(sourceType)}

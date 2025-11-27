@@ -1,5 +1,6 @@
 import { SelectableValue } from '@grafana/data';
 import { TypeaheadInput, TypeaheadOutput } from '@grafana/ui';
+import { ElasticsearchQuery } from 'query-modules/event/eventTypes';
 import { useEffect, useCallback } from 'react';
 import { useFields } from './useFields';
 
@@ -9,17 +10,17 @@ export const cleanText = (s: string): string => {
   return last ?? '';
 };
 
-export const useTypeahead = () => {
+export const useTypeahead = (value: ElasticsearchQuery) => {
   const getFields = useCallback(useFields([]), []);
   useEffect(() => {
-    getFields();
-  }, [getFields]);
+    getFields(undefined, value.indexSource);
+  }, [getFields, value.indexSource]);
   const onTypeAhead = useCallback(
     async (typeahead: TypeaheadInput): Promise<TypeaheadOutput> => {
       if (!typeahead.prefix) {
         return { suggestions: [] };
       }
-      const result = await getFields();
+      const result = await getFields(undefined, value.indexSource);
       return {
         suggestions: [
           {
@@ -34,7 +35,7 @@ export const useTypeahead = () => {
         ],
       };
     },
-    [getFields]
+    [getFields, value.indexSource]
   );
 
   return { onTypeAhead };

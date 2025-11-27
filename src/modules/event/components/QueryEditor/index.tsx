@@ -2,39 +2,43 @@ import { css } from '@emotion/css';
 import React from 'react';
 
 import { getDefaultTimeRange, GrafanaTheme2, TimeRange } from '@grafana/data';
-import { InlineField, InlineLabel, Input, QueryField, useStyles2 } from '@grafana/ui';
+import { InlineField, InlineLabel, Input, QueryField, Select, useStyles2 } from '@grafana/ui';
 
 import { EventDatasource } from '../../../../query-modules/event/EventDatasource';
 import { useNextId } from '../../hooks/useNextId';
 import { useDispatch } from '../../hooks/useStatelessReducer';
 import { ElasticsearchQuery } from '../../../../query-modules/event/eventTypes';
-
+import * as Constants from '../../../../Constants';
 import { BucketAggregationsEditor } from './BucketAggregationsEditor';
 import { ElasticsearchProvider } from './ElasticsearchQueryContext';
 import { MetricAggregationsEditor } from './MetricAggregationsEditor';
 import { metricAggregationConfig } from './MetricAggregationsEditor/utils';
-import { changeAliasPattern, changeQuery } from './state';
+import { changeAliasPattern, changeQuery, changeIndexSourceType } from './state';
 import { useTypeahead, cleanText } from '../../hooks/useTypeahead';
+import { INDEX_SOURCES } from '../types';
 
 export type ElasticQueryEditorProps = {
+  queryType: string;
   query: ElasticsearchQuery;
   onQueryUpdate: Function;
   datasource: EventDatasource;
   range: TimeRange | undefined;
 };
 
-export const QueryEditor = ({ query, onQueryUpdate, datasource, range }: ElasticQueryEditorProps) => {
+export const QueryEditor = ({ queryType, query, onQueryUpdate, datasource, range }: ElasticQueryEditorProps) => {
   const onChange = (query: ElasticsearchQuery) => {
     onQueryUpdate({ sourceQuery: query }, true);
   };
+
   return (
     <ElasticsearchProvider
       datasource={datasource}
       onChange={onChange}
       query={query}
       range={range || getDefaultTimeRange()}
+      queryType={queryType}
     >
-      <QueryEditorForm value={query} />
+     <QueryEditorForm value={query} queryType={queryType} />
     </ElasticsearchProvider>
   );
 };
@@ -51,13 +55,15 @@ const getStyles = (theme: GrafanaTheme2) => ({
 
 interface Props {
   value: ElasticsearchQuery;
+  queryType: string;
 }
 
-const QueryEditorForm = ({ value }: Props) => {
+const QueryEditorForm = ({ value, queryType }: Props) => {
   const dispatch = useDispatch();
   const nextId = useNextId();
   const styles = useStyles2(getStyles);
-  const { onTypeAhead } = useTypeahead();
+  const { onTypeAhead } = useTypeahead(value);
+
   // To be considered a time series query, the last bucked aggregation must be a Date Histogram
   const isTimeSeriesQuery = value.bucketAggs?.slice(-1)[0]?.type === 'date_histogram';
 
@@ -67,6 +73,20 @@ const QueryEditorForm = ({ value }: Props) => {
 
   return (
     <>
+      {queryType === Constants.SOURCE_TYPE_LOG && (
+        <div className="gf-form">
+          <div className="gf-form-label width-7">Index Source</div>
+          <Select
+            onChange={(selected: any) => {
+              dispatch(changeIndexSourceType(selected.value));
+            }}
+            options={INDEX_SOURCES}
+            value={value.indexSource}
+            className="width-10"
+            menuPlacement="bottom"
+          />
+        </div>
+      )}
       <div className={styles.root}>
         <InlineLabel width={17}>Query</InlineLabel>
         <div className={styles.queryFieldWrapper}>

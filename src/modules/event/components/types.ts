@@ -1,6 +1,7 @@
-import { DataQuery, DataSourceJsonData } from '@grafana/data';
+import { DataQuery, DataSourceJsonData, SelectableValue } from '@grafana/data';
 import { BucketAggregation, BucketAggregationType } from './QueryEditor/BucketAggregationsEditor/aggregations';
 import { MetricAggregation, MetricAggregationType } from './QueryEditor/MetricAggregationsEditor/aggregations';
+import { Index } from '../../../query-modules/log/logTypes';
 
 export type Interval = 'Hourly' | 'Daily' | 'Weekly' | 'Monthly' | 'Yearly';
 
@@ -85,3 +86,8 @@ export type SettingKeyOf<T extends { settings?: Record<string, unknown> }> = Ext
   keyof NonNullable<T['settings']>,
   string
 >;
+
+export const INDEX_SOURCES: Array<SelectableValue<string>> = [
+  { label: 'Log', value: Index.LOG },
+  { label: 'Log Metric', value: Index.LOGMETRICS },
+];

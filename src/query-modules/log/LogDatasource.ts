@@ -17,11 +17,11 @@ import {
 
 import { IndexPattern } from './index_pattern';
 import { BMCDataSourceOptions } from 'types';
-import { LogDataSourceQuery, TermsQuery } from './logTypes';
+import { Index, LogDataSourceQuery, TermsQuery } from './logTypes';
 import { LogQueryBuilder } from './log_query_builder';
 import { LogResponse } from './log_response';
 import { LogConstants } from './LogConstants';
-import { BMCDataSource } from '../../datasource';
+import { BMCDataSource } from '../../DataSource';
 import { BucketAggregation } from 'modules/event/components/QueryEditor/BucketAggregationsEditor/aggregations';
 
 export class LogDatasource extends DataSourceApi<LogDataSourceQuery, BMCDataSourceOptions> {
@@ -73,7 +73,7 @@ export class LogDatasource extends DataSourceApi<LogDataSourceQuery, BMCDataSour
     return LogDatasource.instance;
   }
 
-  private request(method: string, url: string, data?: undefined): Observable<any> {
+  private request(method: string, url: string, data?: undefined, index?: string): Observable<any> {
     const options: any = {
       url: this.eventUrl + '/' + url,
       method: method,
@@ -91,6 +91,9 @@ export class LogDatasource extends DataSourceApi<LogDataSourceQuery, BMCDataSour
         'Content-Type': 'application/json',
         Accept: '*/*',
         Authorization: 'Bearer ' + imsJWTToken,
+      };
+      options.params = {
+        index: index ?? Index.LOG,
       };
     }
     return getBackendSrv()
@@ -111,7 +114,7 @@ export class LogDatasource extends DataSourceApi<LogDataSourceQuery, BMCDataSour
    *
    * @param url the url to query the index on, for example `/_mapping`.
    */
-  private get(url: string) {
+  private get(url: string, index?: string) {
     /*  const range = this.timeSrv.timeRange();
     const indexList = this.indexPattern.getIndexList(range.from.valueOf(), range.to.valueOf());
     if (_.isArray(indexList) && indexList.length) {
@@ -125,7 +128,7 @@ export class LogDatasource extends DataSourceApi<LogDataSourceQuery, BMCDataSour
         return results.data;
       });
     }*/
-    return this.request('GET', url);
+    return this.request('GET', url, undefined, index);
   }
 
   /*private async requestAllIndices(indexList: string[], url: string): Promise<any> {
@@ -362,6 +365,11 @@ export class LogDatasource extends DataSourceApi<LogDataSourceQuery, BMCDataSour
         target.sourceQuery.alias = this.interpolateLuceneQuery(target.sourceQuery.alias, options.scopedVars);
       }
 
+      let indexJSON = {
+        index: target.sourceQuery.indexSource ?? Index.LOG,
+      };
+      payload += JSON.stringify(indexJSON) + '\n';
+
       queryObj = this.queryBuilder.build(target.sourceQuery, adhocFilters);
 
       const esQuery = JSON.stringify(queryObj);
@@ -394,8 +402,8 @@ export class LogDatasource extends DataSourceApi<LogDataSourceQuery, BMCDataSour
     );
   }
 
-  getFields(type?: string[], range?: TimeRange): Observable<MetricFindValue[]> {
-    return this.get(LogConstants.LOG_MAPPING_URL).pipe(
+  getFields(type?: string[], range?: TimeRange, index?: string): Observable<MetricFindValue[]> {
+    return this.get(LogConstants.LOG_MAPPING_URL, index).pipe(
       map((result: any) => {
         const typeMap: Record<string, string> = {
           float: 'number',
@@ -475,7 +483,12 @@ export class LogDatasource extends DataSourceApi<LogDataSourceQuery, BMCDataSour
 
   getTerms(queryDef: TermsQuery, range = getDefaultTimeRange()): Observable<MetricFindValue[]> {
     const dashboardRange = this.timeSrv.timeRange();
-    let esQuery = JSON.stringify(this.queryBuilder.getTermsQuery(queryDef));
+    // const dashboardRange = (this.timeSrv && this.timeSrv.timeRange) ? this.timeSrv.timeRange() : range;
+    let indexJSON = {
+      index: queryDef.index ?? Index.LOG,
+    };
+    let esQuery = JSON.stringify(indexJSON) + '\n';
+    esQuery += JSON.stringify(this.queryBuilder.getTermsQuery(queryDef));
 
     esQuery = esQuery.replace(/\$timeFrom/g, dashboardRange.from.valueOf().toString());
     esQuery = esQuery.replace(/\$timeTo/g, dashboardRange.to.valueOf().toString());
@@ -507,10 +520,17 @@ export class LogDatasource extends DataSourceApi<LogDataSourceQuery, BMCDataSour
   metricFindQuery(query: string, options?: any): Promise<MetricFindValue[]> {
     const range = options?.range;
     const parsedQuery = JSON.parse(query);
+    if (
+      parsedQuery.index !== undefined &&
+      parsedQuery.index.toLowerCase() !== Index.LOG &&
+      parsedQuery.index.toLowerCase() !== Index.LOGMETRICS
+    ) {
+      throw new Error('log index is not valid, either use log or logmetrics');
+    }
     if (query) {
       if (parsedQuery.find === 'fields') {
         parsedQuery.type = this.interpolateLuceneQuery(parsedQuery.type);
-        return this.getFields(parsedQuery.type, range).toPromise();
+        return this.getFields(parsedQuery.type, range, parsedQuery.index).toPromise();
       }
 
       if (parsedQuery.find === 'terms') {
