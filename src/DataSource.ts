@@ -4,6 +4,8 @@ import {
   DataSourceApi,
   DataSourceInstanceSettings,
   ScopedVars,
+  FieldType,
+  MutableDataFrame,
 } from '@grafana/data';
 import { config, getTemplateSrv, TemplateSrv } from '@grafana/runtime';
 import cloneDeep from 'lodash/cloneDeep';
@@ -47,6 +49,32 @@ export class BMCDataSource extends DataSourceApi<BMCDataSourceQuery, BMCDataSour
 
     this.instPlatform = config.bootData.settings.EnvType ? InstancePlatform.ADE : InstancePlatform.ENTERPRISE;
     this.initAuthHelper();
+    this.annotations = {
+      QueryEditor: AnnotationQueryEditor,
+      prepareAnnotation: (json: any) => json,
+      // prepareQuery: return the annotation so query() receives it via scopedVars
+      prepareQuery: (anno: any) => anno.target || {},
+      // processEvents: return the stored events from annotationQuery()
+      processEvents: (anno: any, data: any) => {
+        // Check if we have stored events from annotationQuery()
+        const storedEvents = (this as any).__lastAnnotationEvents;
+        if (storedEvents && Array.isArray(storedEvents)) {
+          alert(`🟣 processEvents returning ${storedEvents.length} events to Grafana!\n\nEvents will now be displayed on dashboard.`);
+          // Clear stored events
+          delete (this as any).__lastAnnotationEvents;
+          return of(storedEvents);
+        }
+        alert('🟣 processEvents: No stored events found!');
+        return of([]);
+      },
+    };
+    this.templateSrv = getTemplateSrv();
+    this.backendSrv = getBackendSrv();
+    this.timeSrv = {
+      timeRange: (): TimeRange => {
+        return getDefaultTimeRange();
+      }
+    };
   }
 
   initAuthHelper() {
@@ -80,7 +108,62 @@ export class BMCDataSource extends DataSourceApi<BMCDataSourceQuery, BMCDataSour
 
   async query(options: DataQueryRequest<BMCDataSourceQuery>): Promise<DataQueryResponse> {
     await this.validateToken().toPromise();
+    
+    // Check if this is an annotation query (Grafana passes annotation in scopedVars)
+    const annotation = (options.scopedVars as any)?.__annotation?.value;
+    
+    if (annotation && options.targets[0]?.refId === 'Anno') {
+      const annotationOptions = {
+        annotation,
+        range: options.range,
+        rangeRaw: options.range.raw,
+        dashboard: (options as any).dashboard,
+      };
+      
+      const events = await this.annotationQuery(annotationOptions);
+      
+      // DEBUG: Show event details
+      if (events && events.length > 0) {
+        const firstEvent = events[0];
+        const lastEvent = events[events.length - 1];
+        
+        // Extract only critical fields
+        const eventInfo = {
+          time: firstEvent.time,
+          text: firstEvent.text?.substring(0, 50),
+          tags: firstEvent.tags,
+          hasAnnotation: !!firstEvent.annotation
+        };
+        
+        alert(`📊 CRITICAL EVENT INFO:\n\nTotal: ${events.length} events\n\nFirst Event Fields:\n${JSON.stringify(eventInfo, null, 2)}\n\nTIME CHECK:\nDashboard From: ${new Date(options.range.from.valueOf()).toISOString()}\nDashboard To: ${new Date(options.range.to.valueOf()).toISOString()}\n\nFirst Event: ${firstEvent.time ? new Date(firstEvent.time).toISOString() : 'NO TIME FIELD!'}\nLast Event: ${lastEvent.time ? new Date(lastEvent.time).toISOString() : 'NO TIME FIELD!'}\n\nEvents in range? ${firstEvent.time >= options.range.from.valueOf() && lastEvent.time <= options.range.to.valueOf() ? '✅ YES' : '❌ NO'}`);
+      } else {
+        alert(`❌ No events returned from annotationQuery!`);
+      }
+      
+      // Store events temporarily so processEvents can access them
+      (this as any).__lastAnnotationEvents = events;
+      
+      // Return a dummy DataFrame with one field so Grafana calls processEvents
+      // processEvents will return the actual events from __lastAnnotationEvents
+      const dummyFrame = new MutableDataFrame({
+        fields: [{ name: 'time', type: FieldType.time, values: [Date.now()] }],
+      });
+      
+      return { data: [dummyFrame] };
+    }
+    
+    // // Regular panel query flow
+    if (options.range) {
+      const range = options.range;
+      const from = dateTime(range.from);
+      const to = dateTime(range.to);
 
+      this.timeSrv.timeRange = (): TimeRange => ({
+        from,
+        to,
+        raw: range.raw
+      });
+    }
     const targetsMapping: { [sourceType: string]: BMCDataSourceQuery[] } = groupBy(
       options.targets,
       this.CONST_SOURCE_TYPE
@@ -169,7 +252,6 @@ export class BMCDataSource extends DataSourceApi<BMCDataSourceQuery, BMCDataSour
       const queryHandlerInstance = this.getQueryHandlerInstance(options.annotation.selectedType);
       return queryHandlerInstance.annotationQuery(options);
     } else {
-      console.log('options.annotation: ' + options.annotation);
       throw new Error('selectedType not present.');
     }
   }
